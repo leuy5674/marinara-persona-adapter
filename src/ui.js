@@ -38,11 +38,14 @@ export function mount(marinara, css) {
     invalidate(); state.character = state.persona = null; state.characterId = state.personaId = ''; state.characters = []; state.greetings = []; state.greetingId = 'default'; resetTraits();
     state.initialized = false; state.lorebooks = []; state.selectedLorebooks = []; state.lorebookError = '';
     await task('목록 불러오는 중', async signal => {
-      const data = await Promise.all(['/characters?includeBuiltIn=false', '/characters/personas/list', '/connections'].map(p => api.get(p, signal)));
+      const data = await Promise.all([
+        api.getList('/characters?includeBuiltIn=false', signal, record => ({ id: record.id, name: characterFields(record).name || '이름 없는 Character' })),
+        api.get('/characters/personas/list', signal), api.get('/connections', signal)
+      ]);
       if (data.some(d => !Array.isArray(d))) throw new Error('목록 형식이 현재 확장과 호환되지 않습니다. Marinara 버전을 확인해주세요.');
       return data;
     }, ([characters, personas, connections]) => {
-      state.characters = characters.map(record => ({ id: record.id, name: characterFields(record).name || '이름 없는 Character' }));
+      state.characters = characters;
       state.personas = personas.map(p => {
         const comment = typeof p.comment === 'string' ? p.comment.trim().replace(/\s+/g, ' ') : '';
         return { ...p, label: comment ? `${p.name || '이름 없는 페르소나'} (${comment})` : p.name || '이름 없는 페르소나' };

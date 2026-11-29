@@ -160,3 +160,39 @@ test('greetings preserve original indices and empty defaults without sending alt
   assert.ok(!JSON.stringify(characterFields(record)).includes('Library'));
   assert.equal(characterGreetings({ data: {} }).length, 1);
 });
+test('2.5.3 character pages drain fully and project rows while preserving query', async () => {
+  const paths = [];
+  const api = createApi({ async fetch(path) {
+    paths.push(path); const offset = Number(new URL(path, 'https://test').searchParams.get('offset') || 0);
+    return new Response(JSON.stringify({ items: Array.from({ length: offset === 200 ? 5 : 100 }, (_, i) => ({ id: String(offset + i), data: 'large prose' })), offset, limit: 100, hasMore: offset < 200 }));
+  } });
+  const rows = await api.getList('/characters?includeBuiltIn=false', undefined, r => ({ id: r.id }));
+  assert.equal(rows.length, 205); assert.deepEqual(rows[204], { id: '204' });
+  assert.equal(paths[2], '/api/characters?includeBuiltIn=false&limit=100&offset=200');
+});
+test('legacy array and empty paged lists remain supported', async () => {
+  for (const response of [[], { items: [], offset: 0, limit: 100, hasMore: false }]) {
+    const api = createApi({ fetch: async () => new Response(JSON.stringify(response)) });
+    assert.deepEqual(await api.getList('/characters?includeBuiltIn=false'), []);
+  }
+  const api = createApi({ fetch: async () => new Response('[{"id":"old"}]') });
+  assert.deepEqual(await api.getList('/characters', undefined, r => r.id), ['old']);
+});
+test('page errors do not silently return a partial character list', async () => {
+  let calls = 0;
+  const api = createApi({ fetch: async () => ++calls === 1 ? new Response('{"items":[{"id":"a"}],"offset":0,"limit":1,"hasMore":true}') : new Response('', { status: 500 }) });
+  await assert.rejects(api.getList('/characters'), /실패/); assert.equal(calls, 2);
+});
+test('invalid or repeating pagination fails rather than looping', async () => {
+  for (const page of [{ items: [], offset: 0, limit: 100, hasMore: true }, { items: [], offset: 0, limit: 0, hasMore: false }, { items: [], offset: 0, limit: 100 }]) {
+    await assert.rejects(createApi({ fetch: async () => new Response(JSON.stringify(page)) }).getList('/characters'), /페이지/);
+  }
+  let calls = 0;
+  await assert.rejects(createApi({ fetch: async () => { calls++; return new Response('{"items":[{}],"offset":0,"limit":1,"hasMore":true}'); } }).getList('/characters'), /페이지/);
+  assert.equal(calls, 2);
+});
+test('cancellation stops loading more pages', async () => {
+  const controller = new AbortController(); let calls = 0;
+  const api = createApi({ fetch: async () => { calls++; controller.abort(); return new Response('{"items":[{}],"offset":0,"limit":1,"hasMore":true}'); } });
+  await assert.rejects(api.getList('/characters', controller.signal), { name: 'AbortError' }); assert.equal(calls, 1);
+});

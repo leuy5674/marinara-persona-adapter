@@ -69,3 +69,9 @@
 ## 1.6.0 첫 메시지 선택 (2026-10-29)
 
 공식 HEAD `e5ead06ac2fe1cb3e039f8cab7e4d266b01dac44`의 `packages/shared/src/types/character.ts`에서 `first_mes: string`, `alternate_greetings: string[]`를 확인했습니다. 기존 캐릭터 상세 API의 data에서 읽으며 본체/명세 파일은 수정하지 않습니다. 기본/추가 첫 메시지 목록은 UI 상태에만 두고 선택한 문자열 하나만 generation context의 firstMes로 전달합니다. 선택 변경 시 진행 중 응답을 폐기하고 결과/번역을 초기화합니다. 핵심 성격은 유지합니다.
+
+## 1.6.1 — Marinara 2.5.3 목록 호환 (2026-11-29)
+
+공식 HEAD `743be3a04298f1286cf2120dda72fd12ec5badc5` (package.json 2.5.3)을 확인했습니다. `characters.routes.ts`의 GET `/`는 이제 무조건 `storage.listPage()`의 `{items, limit, offset, hasMore}`를 반환합니다. `utils/list-pagination.ts`의 기본/최대 페이지 크기는 100입니다. 기존 `/characters?includeBuiltIn=false` 요청의 필터를 유지하며 hasMore일 때 offset/limit로 다음 페이지를 요청합니다. 구버전 첫 응답 배열은 그대로 지원합니다. 각 페이지는 즉시 id/name으로 투영하고 상세/첫 메시지는 기존 선택 시 상세 API에서 읽습니다. Persona 목록은 paging query가 없는 경우 배열, 연결 목록도 배열임을 확인했습니다.
+
+단위 테스트는 205개 다중 페이지, 구버전 배열, 빈 목록, 중간 페이지 실패, 잘못된/반복 offset 및 취소를 검증합니다. 브라우저 fixture는 실제 2.5.3 페이지 구조로 101개 캐릭터를 제공하며 두 번째 페이지의 캐릭터 선택과 기존 생성·리롤·번역·첫 메시지 선택을 검사합니다. 본체 및 명세 파일은 수정하지 않았으며 실제 사용자 서버/유료 모델 호출은 수행하지 않았습니다.

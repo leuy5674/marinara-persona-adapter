@@ -22,6 +22,31 @@ export function createApi(marinara) {
   }
   return {
     get: (path, signal) => request(path, undefined, signal),
+    async getList(path, signal, project = value => value) {
+      const result = [];
+      let offset = 0, next = path;
+      while (true) {
+        signal?.throwIfAborted();
+        const page = await request(next, undefined, signal);
+        signal?.throwIfAborted();
+        // Older engines return the entire array when no paging parameters are supplied.
+        if (Array.isArray(page) && offset === 0) return page.map(project);
+        if (!page || !Array.isArray(page.items) || typeof page.hasMore !== 'boolean' ||
+            !Number.isSafeInteger(page.limit) || page.limit <= 0 || page.offset !== offset ||
+            page.items.length > page.limit || (page.hasMore && page.items.length === 0)) {
+          throw new Error('캐릭터 목록 페이지 형식을 읽을 수 없습니다. 목록을 새로고침해주세요.');
+        }
+        // Project each page immediately so full card prose is not retained for every character.
+        result.push(...page.items.map(project));
+        if (!page.hasMore) return result;
+        offset += page.limit;
+        if (!Number.isSafeInteger(offset)) throw new Error('캐릭터 목록 페이지 범위가 올바르지 않습니다.');
+        const url = new URL(path, 'https://extension.invalid');
+        url.searchParams.set('limit', String(page.limit));
+        url.searchParams.set('offset', String(offset));
+        next = url.pathname + url.search;
+      }
+    },
     async generate(connectionId, messages, signal) {
       if (messages.some(m => m.content.length > 500000)) throw new Error('입력 내용이 Marinara의 요청 길이 제한을 초과합니다. 원본 내용을 줄여주세요.');
       const result = await request('/generate/raw', { connectionId, messages, streaming: false, parameters: { maxTokens: 8192 } }, signal);

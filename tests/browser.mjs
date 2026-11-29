@@ -17,7 +17,11 @@ try {
     window.marinara = { onCleanup: f => cleanup.push(f), setTimeout: (callback, delay) => window.setTimeout(callback, delay), async fetch(path, options) {
       fixture.requests.push({ path, options });
       const respond = x => new Response(JSON.stringify(x));
-      if (path === '/api/characters?includeBuiltIn=false') return respond(fixture.emptyCharacters ? [] : ['ch1', 'ch2'].map(id => ({ id, data: JSON.stringify({ name: id === 'ch1' ? '숲의 수호자' : '상인' }) })));
+      if (path.startsWith('/api/characters?')) {
+        const url = new URL(path, 'http://test'); const offset = Number(url.searchParams.get('offset') || 0);
+        const rows = fixture.emptyCharacters ? [] : [...Array.from({ length: 100 }, (_, i) => ({ id: i === 0 ? 'ch1' : `filler-${i}`, data: JSON.stringify({ name: i === 0 ? '숲의 수호자' : `목록 ${i}` }) })), { id: 'ch2', data: JSON.stringify({ name: '상인' }) }];
+        return respond({ items: rows.slice(offset, offset + 100), limit: 100, offset, hasMore: offset + 100 < rows.length });
+      }
       if (path.startsWith('/api/lorebooks?')) return respond(path.endsWith('ch1') ? [{ id: 'world', name: '세계관 설정', enabled: true }, { id: 'secret', name: '제외할 설정', enabled: true }] : []);
       if (path === '/api/lorebooks/world/entries' && fixture.loreFailure) return new Response('', { status: 500 });
       if (path === '/api/lorebooks/world/entries') return respond([{ content: 'SELECTED_WORLD_REFERENCE', enabled: true }, { content: 'DISABLED_REFERENCE', enabled: false }]);
@@ -50,6 +54,7 @@ try {
   await page.getByLabel('원본 페르소나', { exact: true }).selectOption('p1');
   await expect(page.getByLabel('원본 페르소나', { exact: true }).locator('option:checked')).toHaveText('샘플 페르소나 (현대 세계관)');
   await expect(button('성격 분석')).toBeEnabled();
+  await expect(page.getByLabel('캐릭터', { exact: true }).locator('option')).toHaveCount(102);
   await page.getByLabel('캐릭터', { exact: true }).selectOption('ch1');
   await expect(page.getByLabel('원본 페르소나', { exact: true })).toHaveValue('p1');
   await expect(page.getByLabel('참고할 첫 메시지', { exact: true })).toHaveValue('default');
